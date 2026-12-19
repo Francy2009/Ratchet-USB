@@ -253,6 +253,10 @@ bool maintain_prekeys(store::VaultStore& store,
     std::cout << "Signed prekey was older than " << app::kSpkMaxAgeDays
               << " days; rotated it automatically.\n";
   }
+  if (report.pq_spk_rotated) {
+    std::cout << "ML-KEM signed prekey was older than " << app::kSpkMaxAgeDays
+              << " days; rotated it automatically.\n";
+  }
   if (report.otpk_added > 0) {
     std::cout << "Only " << report.otpk_had
               << " one-time prekey(s) were left; replenished "

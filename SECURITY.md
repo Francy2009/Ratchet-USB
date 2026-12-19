@@ -36,6 +36,13 @@ What the design does aim at:
 - Ratchet forward secrecy limits what a newly compromised session state can
   reveal about past messages. Copies of older vault files can retain older
   keys, especially on flash storage.
+- Both signed prekeys, X25519 and ML-KEM-768, rotate every 30 days (on
+  `unlock`, or on demand with `card --rotate-spk`), and only the newest two of
+  each are kept. An opening made when no one-time prekey was left rests its
+  post-quantum secret on the ML-KEM signed prekey alone, so a vault obtained
+  later can recover such openings only for the last two rotation periods.
+  Rotation needs the vault to be unlocked: a vault left unopened keeps its
+  prekeys until then.
 - Message length fingerprinting protection: Plaintext payloads are padded
   according to ISO/IEC 7816-4 into discrete buckets (128, 256, 512, 1024, 2048
   bytes, and 1024-byte increments beyond) before AEAD encryption. This hides

@@ -118,14 +118,23 @@ bool resign_stale_prekeys(store::VaultStore& store,
 // What maintain_prekeys did, so the caller can report it in its own way.
 struct MaintenanceReport {
   bool resigned = false;
-  bool spk_rotated = false;
+  bool spk_rotated = false;     // both signed prekeys, X25519 and ML-KEM
+  bool pq_spk_rotated = false;  // only the ML-KEM one (it alone was stale)
   std::size_t otpk_had = 0;    // how many were left before topping up
   std::size_t otpk_added = 0;  // zero when the pool was healthy
-  bool changed() const { return resigned || spk_rotated || otpk_added > 0; }
+  bool changed() const {
+    return resigned || spk_rotated || pq_spk_rotated || otpk_added > 0;
+  }
 };
 
-// Rotates the signed prekey once it has aged past kSpkMaxAgeDays, and tops the
-// one-time prekey pool back up when it drops below kReplenishThreshold.
+// Rotates the signed prekeys once they have aged past kSpkMaxAgeDays, and tops
+// the one-time prekey pool back up when it drops below kReplenishThreshold.
+//
+// The X25519 and ML-KEM signed prekeys age independently: a stale X25519 one
+// rotates both (they are published together, so they move together), while an
+// ML-KEM one that is stale on its own -- every vault written before it rotated
+// at all -- is rotated by itself, so catching it up does not cut short the
+// X25519 prekey's retention window.
 MaintenanceReport maintain_prekeys(store::VaultStore& store,
                                    const IdentitySigningPublicKey& identity_pk,
                                    const IdentitySigningSecretKey& identity_sk);
@@ -136,8 +145,32 @@ void replenish_pq_prekeys(store::VaultStore& store, std::size_t one_time_count);
 
 // Generates a new signed prekey and keeps only the newest two: a peer who
 // grabbed the card just before rotation may still send against the old one.
+// Rotates the ML-KEM signed prekey along with the X25519 one (see
+// rotate_pq_signed_prekey), so `card --rotate-spk` refreshes both halves of
+// what a card publishes.
 void rotate_signed_prekey(store::VaultStore& store,
                           const IdentitySigningSecretKey& identity_sk);
+
+// Generates a new ML-KEM-768 signed prekey and keeps only the newest two.
+//
+// This is what makes an opening's post-quantum secret forward secret. When no
+// ML-KEM one-time prekey is left, an opening encapsulates to the signed one
+// alone, and its classical half is no protection against an adversary who
+// records traffic now and has a quantum computer later. The whole opening
+// secret then rests on the ML-KEM signed prekey's private seed staying secret
+// -- for as long as that seed exists. While it was never rotated, whoever
+// later obtained the vault (the drive and its passphrase) could decapsulate
+// every recorded opening that ever used it. Rotating on the same schedule as
+// the X25519 prekey bounds that to the openings of the last two periods.
+//
+// The id comes from next_pq_prekey_id, the counter the one-time ML-KEM
+// prekeys also draw from, so a signed and a one-time id never collide and an
+// id is never reused for a different key. Peers find the key by id
+// (session::receive searches every stored signed prekey), so keeping the
+// previous one leaves a card handed out just before the rotation working.
+// There is no signature to make here: the card's ML-KEM prekey signatures are
+// computed when the card is exported, from whichever key is newest.
+void rotate_pq_signed_prekey(store::VaultStore& store);
 
 // Throws away every skipped message key nobody claimed in time, returning how
 // many were dropped. `session::receive` already does this for the session it

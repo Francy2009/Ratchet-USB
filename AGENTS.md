@@ -106,7 +106,10 @@ and libFuzzer. The single required check is the `ci` gate job.
   refuses new handshakes (fail closed). Pre-v2 signed prekeys keep
   `created_at == 0` across migrations so no synthetic date can feed any age
   reasoning. Update the bound only with the SPK-retention argument
-  re-checked.
+  re-checked. The ML-KEM signed prekey rotates with the X25519 one (newest
+  two kept; a stale ML-KEM one also rotates alone); pruning keys on the
+  X25519 id only, which stays a sufficient proof because `receive` looks up
+  both ids before decrypting.
 - Ephemeral messages (sender-chosen TTL): the expiry rides *inside* the
   encrypted plaintext framing, never in cleartext metadata, so it is AEAD-
   authenticated and the expiry value is not observable. The four-byte header
