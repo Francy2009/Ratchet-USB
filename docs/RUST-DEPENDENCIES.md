@@ -41,7 +41,7 @@ Packages: 174.
 | `crabgrind` | `0.2.6` | `MIT` |
 | `crypto-common` | `0.2.2` | `MIT OR Apache-2.0` |
 | `ctutils` | `0.4.5` | `Apache-2.0 OR MIT` |
-| `curve25519-dalek` | `5.0.0` | `BSD-3-Clause` |
+| `curve25519-dalek` | `5.1.0` | `BSD-3-Clause` |
 | `curve25519-dalek-derive` | `0.1.1` | `MIT/Apache-2.0` |
 | `digest` | `0.11.3` | `MIT OR Apache-2.0` |
 | `either` | `1.15.0` | `MIT OR Apache-2.0` |
@@ -146,12 +146,11 @@ Packages: 174.
 | `rustc_version` | `0.4.1` | `MIT OR Apache-2.0` |
 | `rustix` | `1.0.5` | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | `rusty-fork` | `0.3.1` | `MIT/Apache-2.0` |
-| `ryu` | `1.0.20` | `Apache-2.0 OR BSL-1.0` |
 | `semver` | `1.0.26` | `MIT OR Apache-2.0` |
 | `serde` | `1.0.228` | `MIT OR Apache-2.0` |
 | `serde_core` | `1.0.228` | `MIT OR Apache-2.0` |
 | `serde_derive` | `1.0.228` | `MIT OR Apache-2.0` |
-| `serde_json` | `1.0.140` | `MIT OR Apache-2.0` |
+| `serde_json` | `1.0.157` | `MIT OR Apache-2.0` |
 | `sha2` | `0.11.0` | `MIT OR Apache-2.0` |
 | `shlex` | `1.3.0` | `MIT OR Apache-2.0` |
 | `shlex` | `2.0.1` | `MIT OR Apache-2.0` |
@@ -188,3 +187,4 @@ Packages: 174.
 | `zerocopy` | `0.8.24` | `BSD-2-Clause OR Apache-2.0 OR MIT` |
 | `zerocopy-derive` | `0.8.24` | `BSD-2-Clause OR Apache-2.0 OR MIT` |
 | `zeroize` | `1.8.1` | `Apache-2.0 OR MIT` |
+| `zmij` | `1.0.23` | `MIT` |
