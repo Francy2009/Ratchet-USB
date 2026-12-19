@@ -1,0 +1,33 @@
+(* Suite-4 opening against an ACTIVE attacker who can already solve
+   discrete logs while the handshake runs.
+   Run: proverif -lib model/opening model/opening-quantum-active.pv
+
+   `qdlog` gives the attacker the discrete log of any public X25519 value
+   from the start. With it, every Ed25519 signature is forgeable and every
+   DH share computable. ML-DSA-65 and ML-KEM-768 are still assumed secure.
+
+   Expected results:
+     * attacker(secretMsg) is false. A accepts B's ML-KEM prekey only with a
+       valid ML-DSA-65 signature from B's verified post-quantum identity, so
+       the attacker cannot substitute its own, and cannot decapsulate the
+       genuine one. What A sends stays confidential.
+     * Accepted ==> Sent is FALSE -- ProVerif finds the attack: the attacker
+       recovers A's identity exponent, runs the initiator role itself and
+       encapsulates to B's genuine ML-KEM prekey; B accepts an opening "from
+       A" that A never sent. The initiator authenticates only through DH1
+       (classical), as in Signal's PQXDH. Closing this needs post-quantum
+       initiator authentication (a KEM-based authenticated handshake), not
+       a parameter change; it matters only against an attacker who has a
+       quantum computer at the time of the handshake. *)
+
+reduc forall x: exponent; qdlog(exp(g, x)) = x.
+
+query attacker(secretMsg).
+(* Sanity witness: B can accept an opening at all. Expected FALSE, i.e.
+   ProVerif exhibits the honest trace, so the results above are not true
+   merely because the protocol never completes. *)
+query a: G, b: G, e: G, n: bitstring; event(Accepted(a, b, e, n)).
+query a: G, b: G, e: G, n: bitstring;
+  event(Accepted(a, b, e, n)) ==> event(Sent(a, b, e, n)).
+
+process Protocol

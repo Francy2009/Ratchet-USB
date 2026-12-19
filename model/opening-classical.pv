@@ -1,0 +1,37 @@
+(* Suite-4 opening against an active classical attacker.
+   Run: proverif -lib model/opening model/opening-classical.pv
+
+   The attacker controls the network: it can drop, replay, reorder and forge
+   cards and openings, and is a Dolev-Yao attacker with no discrete-log
+   ability. No key is ever revealed.
+
+   Expected results:
+     * attacker(secretMsg) is false: the opening content stays secret;
+     * Accepted ==> Sent is true: B accepts an opening from A only if A sent
+       one with that ephemeral and nonce (the identities are bound by DH1 and
+       DH2 and by the key derivation);
+     * the injective version is FALSE, and the trace is not a replay the
+       program allows. ProVerif runs two responder instances concurrently:
+       both look the ephemeral up in the replay record before either has
+       recorded it, and both accept. The program cannot interleave two
+       receives like that: read_vault takes an exclusive flock on the vault
+       directory before reading and the lock is held until the save, so the
+       check (handshake_already_accepted) and the record (remember_handshake)
+       of one receive cannot straddle another's. What this file therefore
+       establishes is that the replay guard depends on that mutual exclusion
+       -- keep receive under the vault lock. A sequential responder with
+       mutable state is beyond what ProVerif proves on its own (that needs
+       GSVerif or Tamarin); serial replays are covered by the replay tests
+       in test/test_session.cpp. *)
+
+query attacker(secretMsg).
+(* Sanity witness: B can accept an opening at all. Expected FALSE, i.e.
+   ProVerif exhibits the honest trace, so the results above are not true
+   merely because the protocol never completes. *)
+query a: G, b: G, e: G, n: bitstring; event(Accepted(a, b, e, n)).
+query a: G, b: G, e: G, n: bitstring;
+  event(Accepted(a, b, e, n)) ==> event(Sent(a, b, e, n)).
+query a: G, b: G, e: G, n: bitstring;
+  inj-event(Accepted(a, b, e, n)) ==> inj-event(Sent(a, b, e, n)).
+
+process Protocol
