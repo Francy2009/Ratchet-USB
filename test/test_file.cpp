@@ -254,6 +254,9 @@ TEST("file: a type a desktop may execute is flagged") {
   CHECK(file::is_dangerous_extension("sh"));
   CHECK(file::is_dangerous_extension("exe"));
   CHECK(file::is_dangerous_extension("py"));
+  CHECK(file::is_dangerous_extension("jnlp"));
+  CHECK(file::is_dangerous_extension("flatpakref"));
+  CHECK(file::is_dangerous_extension("msi"));
   // Ordinary documents and the unknown-type fallback are still openable.
   CHECK(!file::is_dangerous_extension("png"));
   CHECK(!file::is_dangerous_extension("pdf"));

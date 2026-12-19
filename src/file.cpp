@@ -399,6 +399,10 @@ bool is_dangerous_extension(std::string_view ext) {
       "jar",     "class",  "exe",  "com",  "bat",  "cmd",  "scr",
       "vbs",     "vbe",    "ps1",  "psm1", "run",  "service",
       "appimage", "deb",   "rpm",  "apk",  "elf",  "so",   "dll",
+      // Handed to an installer or a runtime rather than a viewer: Java Web
+      // Start, Flatpak/Snap installs, and the Windows types Wine registers.
+      "jnlp",    "flatpakref", "flatpakrepo", "snap", "msi",  "hta",
+      "wsf",     "lnk",    "reg",
   };
   for (std::string_view denied : kDangerous) {
     if (ext == denied) {

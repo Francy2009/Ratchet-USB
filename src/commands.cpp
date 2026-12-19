@@ -100,6 +100,36 @@ void ensure_no_pending_outbox(const fs::path& usb) {
 constexpr std::array<uint8_t, 4> kOutboxMagic = {'R', 'B', 'O', 'X'};
 constexpr uint8_t kOutboxVersion = 1;
 
+// True when `block` has the exact shape wire::encode_block gives a MESSAGE or
+// GROUP block: the BEGIN line, base64 lines, the matching END line, and no
+// byte outside printable ASCII and '\n'. See cmd_outbox for why this matters.
+bool is_armoured_outbox_block(std::string_view block) {
+  for (const char ch : block) {
+    const auto c = static_cast<unsigned char>(ch);
+    if (c != '\n' && (c < 0x20 || c > 0x7E)) {
+      return false;
+    }
+  }
+  for (const std::string_view label : {std::string_view("MESSAGE"),
+                                       std::string_view("GROUP")}) {
+    const std::string begin =
+        "-----BEGIN RATCHET " + std::string(label) + "-----\n";
+    const std::string end =
+        "-----END RATCHET " + std::string(label) + "-----\n";
+    if (block.size() > begin.size() + end.size() &&
+        block.substr(0, begin.size()) == begin &&
+        block.substr(block.size() - end.size()) == end) {
+      const std::string_view body =
+          block.substr(begin.size(), block.size() - begin.size() - end.size());
+      // Base64 lines only between the markers: no second marker, no prose.
+      return body.find_first_not_of(
+                 "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                 "0123456789+/=\n") == std::string_view::npos;
+    }
+  }
+  return false;
+}
+
 void write_pending_outbox(const fs::path& usb, const store::VaultStore& store,
                           uint64_t committed_generation,
                           const std::string& block) {
@@ -793,7 +823,10 @@ int cmd_reset_session(const Options& opts) {
   ensure_no_pending_outbox(usb);
   store::VaultStore& store = opened.store;
   const int contact_idx = store.find_contact(name);
-  if (contact_idx < 0) throw Error("no contact named '" + name + "'");
+  if (contact_idx < 0) {
+    throw Error("no contact named '" +
+                terminal::escape_line_control_chars(name) + "'");
+  }
   const int session_idx =
       store.find_session(static_cast<std::size_t>(contact_idx));
   if (session_idx < 0) throw Error("this contact has no session to reset");
@@ -821,7 +854,10 @@ int cmd_remove(const Options& opts) {
   store::VaultStore& store = opened.store;
 
   const int contact_idx = store.find_contact(name);
-  if (contact_idx < 0) throw Error("no contact named '" + name + "'");
+  if (contact_idx < 0) {
+    throw Error("no contact named '" +
+                terminal::escape_line_control_chars(name) + "'");
+  }
 
   // Deleting a contact also deletes the ratchet keys in its session, so it is
   // a destructive operation: ask unless the caller has already confirmed with
@@ -1048,7 +1084,9 @@ int cmd_send(const Options& opts) {
 
   const int idx = store.find_contact(to);
   if (idx < 0) {
-    throw Error("no contact named '" + to + "' (see `contacts`)");
+    throw Error("no contact named '" +
+                terminal::escape_line_control_chars(to) +
+                "' (see `contacts`)");
   }
   const std::size_t contact_index = static_cast<std::size_t>(idx);
 
@@ -1349,6 +1387,17 @@ int cmd_outbox(const Options& opts) {
   }
 
   const std::string block(block_bytes.begin(), block_bytes.end());
+  // The vault id and generation that gate this command sit in the clear in
+  // the outbox file itself, so they prove only that whoever wrote the file had
+  // seen an earlier one -- not that this program wrote these bytes. The block
+  // goes straight to stdout, usually a terminal, so it has to be exactly what
+  // `send`/`group-send` produce: one armoured MESSAGE or GROUP block, printable
+  // ASCII and newlines only. Anything else (an escape sequence planted on the
+  // drive, say) is refused rather than printed.
+  if (!is_armoured_outbox_block(block)) {
+    throw Error("the pending block file does not hold a message block; "
+                "delete " + path.string() + " and send again");
+  }
   std::cerr << "\n";
   write_block_or_throw(block, path);
   remove_pending_outbox(usb);

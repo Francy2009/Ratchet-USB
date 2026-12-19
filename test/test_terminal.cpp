@@ -66,6 +66,31 @@ TEST("escape_control_chars passes UTF-8 through untouched") {
   CHECK_EQ(terminal::escape_control_chars(payload), payload);
 }
 
+TEST("escape_control_chars rewrites lone 8-bit C1 controls") {
+  // 0x9D (OSC) ... 0x9C (ST) is a complete clipboard write (OSC 52) to a
+  // terminal under a C or Latin-1 locale, and 0x9B (CSI) "6n" makes it type a
+  // cursor report into stdin. None of those bytes is C0, and none is part of
+  // a valid UTF-8 sequence here, so they must be escaped -- while the same
+  // values inside a real UTF-8 character are left alone.
+  const std::string payload =
+      std::string("hi \x9d" "52;c;cm0gLXJmIH4K\x9c \x9b" "6n ") + "però";
+  for (const std::string& escaped :
+       {terminal::escape_control_chars(payload),
+        terminal::escape_line_control_chars(payload)}) {
+    CHECK(escaped.find('\x9d') == std::string::npos);
+    CHECK(escaped.find('\x9c') == std::string::npos);
+    CHECK(escaped.find('\x9b') == std::string::npos);
+    CHECK(escaped.find("\\x9d") != std::string::npos);
+    CHECK(escaped.find("\\x9c") != std::string::npos);
+    CHECK(escaped.find("\\x9b") != std::string::npos);
+    CHECK(escaped.find("però") != std::string::npos);
+    // Idempotent: the escape is plain ASCII.
+    CHECK_EQ(terminal::escape_control_chars(escaped), escaped);
+  }
+  // A Latin-1 byte outside the C1 range is still copied as it is.
+  CHECK_EQ(terminal::escape_control_chars("caf\xe9"), std::string("caf\xe9"));
+}
+
 TEST("escape_control_chars leaves ordinary printable ASCII alone") {
   const std::string payload =
       "The quick brown fox: 0123456789 !\"#$%&'()*+,-./;<=>?@[]^_`{|}~";

@@ -373,9 +373,28 @@ std::string escape_unicode_format_chars(std::string_view text) {
     const std::size_t start = i;
     uint32_t codepoint = 0;
     if (!decode_utf8(text, i, codepoint)) {
-      // Not UTF-8 at this byte. Copy it as it is and resynchronise at the
-      // next one; only a complete, valid character can be a format character.
-      out.push_back(text[start]);
+      // Not UTF-8 at this byte. Resynchronise at the next one; only a
+      // complete, valid character can be a format character.
+      //
+      // One exception, and it is a terminal one rather than a Unicode one: a
+      // lone byte in 0x80..0x9F is an 8-bit C1 control to any terminal that is
+      // not decoding UTF-8 (xterm under a C or Latin-1 locale, for one). 0x9B
+      // is CSI, 0x9D is OSC and 0x9C is ST, so "\x9d52;c;...\x9c" writes the
+      // clipboard and "\x9b6n" makes the terminal type a reply into stdin --
+      // all without a single C0 byte for the first pass to catch. Inside a
+      // valid UTF-8 sequence these values are continuation bytes and are never
+      // touched; standing alone they are not text in any encoding a message is
+      // written in (they are C1 in ISO 8859 too), so escaping them loses
+      // nothing. Every other malformed byte is still copied as it is, which is
+      // what keeps a Latin-1 message legible.
+      const auto byte = static_cast<unsigned char>(text[start]);
+      if (byte >= 0x80 && byte <= 0x9F) {
+        out += "\\x";
+        out.push_back(kHex[byte >> 4]);
+        out.push_back(kHex[byte & 0x0Fu]);
+      } else {
+        out.push_back(text[start]);
+      }
       i = start + 1;
       continue;
     }
@@ -410,6 +429,23 @@ bool has_unicode_format_chars(std::string_view text) {
   return false;
 }
 
+bool has_raw_c1_controls(std::string_view text) {
+  std::size_t i = 0;
+  while (i < text.size()) {
+    const std::size_t start = i;
+    uint32_t codepoint = 0;
+    if (decode_utf8(text, i, codepoint)) {
+      continue;
+    }
+    const auto byte = static_cast<unsigned char>(text[start]);
+    if (byte >= 0x80 && byte <= 0x9F) {
+      return true;
+    }
+    i = start + 1;
+  }
+  return false;
+}
+
 const char* contact_alias_problem(std::string_view alias) noexcept {
   if (alias.empty()) {
     return kContactAliasEmptyError.data();
@@ -427,6 +463,11 @@ const char* contact_alias_problem(std::string_view alias) noexcept {
     if (c < 0x20 || c == 0x7F) {
       return kContactAliasControlCharsError.data();
     }
+  }
+  // A stray 0x80..0x9F byte is the 8-bit spelling of a C1 control (0x9B is
+  // CSI): the same hazard as an escape, so the same refusal.
+  if (has_raw_c1_controls(alias)) {
+    return kContactAliasControlCharsError.data();
   }
   if (has_unicode_format_chars(alias)) {
     return kContactAliasFormatCharsError.data();

@@ -91,6 +91,13 @@ std::vector<uint8_t> decode_block(std::string_view expected_label,
   if (b64.size() > ((max_decoded_bytes + 2u) / 3u) * 4u + 4u) {
     throw Error("decoded block would exceed the format limit");
   }
+  // Nothing this program writes is empty, and an empty vector's data() is
+  // null: sodium_base642bin declares its output pointer nonnull, so passing
+  // it would be undefined behaviour even though no byte is ever written.
+  // libFuzzer found this with a BEGIN/END pair around nothing.
+  if (b64.empty()) {
+    throw Error("the '" + std::string(expected_label) + "' block is empty");
+  }
 
   std::vector<uint8_t> out(b64.size());  // upper bound
   std::size_t out_len = 0;

@@ -139,15 +139,17 @@ limitation of this build.
   left in the scrollback when it exits.
 
 And one thing it does not change: everything a contact sends is still treated
-as hostile text. An alias or a message body is escaped before it is drawn, and
-lines are truncated rather than wrapped, so neither an escape sequence nor a
-five-thousand-character alias can repaint the screen or push a "not verified"
-warning out of sight. Colour did not weaken that: the style of a run is chosen
-by the interface and never comes from the text, so a message cannot paint
-itself green, and every run is closed again so a truncated line cannot leave
-the terminal — or the shell prompt after it — painted. There are tests for all
-of it, and a fuzzer that drives arbitrary bytes through the key decoder and the
-state machine and checks the drawn frame each time.
+as hostile text. An alias or a message body is escaped before it is drawn --
+including a lone 8-bit C1 byte (0x9B is CSI, 0x9D is OSC), which a terminal
+that is not decoding UTF-8 would obey even though it is not part of any UTF-8
+character -- and lines are truncated rather than wrapped, so neither an escape
+sequence nor a five-thousand-character alias can repaint the screen or push a
+"not verified" warning out of sight. Colour did not weaken that: the style of a
+run is chosen by the interface and never comes from the text, so a message
+cannot paint itself green, and every run is closed again so a truncated line
+cannot leave the terminal — or the shell prompt after it — painted. There are
+tests for all of it, and a fuzzer that drives arbitrary bytes through the key
+decoder and the state machine and checks the drawn frame each time.
 
 ## The optional desktop GUI
 

@@ -34,7 +34,12 @@ QString CliRunner::discoverBinary() {
   }
 
   // The install layout puts ratchet-usb in the same bin/ directory as the GUI.
-  const QStringList names{QStringLiteral("ratchet-usb"), QStringLiteral("ratchet")};
+  //
+  // Only the name this project installs. The child is handed the vault
+  // passphrase on stdin, so a generic fallback name such as "ratchet" -- which
+  // nothing here installs, and which unrelated tools on PATH do use -- would
+  // send the passphrase to whatever program happened to answer to it.
+  const QStringList names{QStringLiteral("ratchet-usb")};
   const QString app_dir = QCoreApplication::applicationDirPath();
   // "Beside the GUI" also means one level up, which is where the build tree
   // puts the CLI relative to the gui/ subdirectory holding this executable.

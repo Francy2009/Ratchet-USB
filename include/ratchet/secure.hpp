@@ -136,14 +136,20 @@ void append_string_wiped(std::string& out, std::string_view text);
 // paragraph separator, or the byte-order mark.
 bool is_unicode_format_char(uint32_t codepoint) noexcept;
 
-// Rewrites those characters as visible \uXXXX escapes. Every other byte,
-// including one that is not part of any valid UTF-8 sequence, is copied
-// through unchanged, so ordinary text (and a legacy 8-bit encoding) keeps
-// working.
+// Rewrites those characters as visible \uXXXX escapes. A lone byte in
+// 0x80..0x9F that is not part of a valid UTF-8 sequence is an 8-bit C1 control
+// (CSI, OSC, ST...) to a terminal that is not decoding UTF-8, so it is
+// rewritten as a visible \xNN escape. Every other byte, including any other
+// malformed one, is copied through unchanged, so ordinary text (and a legacy
+// 8-bit encoding) keeps working.
 std::string escape_unicode_format_chars(std::string_view text);
 
 // True when `text` contains at least one of the characters above.
 bool has_unicode_format_chars(std::string_view text);
+
+// True when `text` holds a byte in 0x80..0x9F that does not belong to a valid
+// UTF-8 sequence: an 8-bit C1 control, as escape_unicode_format_chars treats it.
+bool has_raw_c1_controls(std::string_view text);
 
 // --- contact aliases --------------------------------------------------------
 

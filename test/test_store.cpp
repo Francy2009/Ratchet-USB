@@ -310,6 +310,21 @@ TEST("the format-character check does not trust malformed UTF-8 to hide one") {
         kContactAliasFormatCharsError.data());
 }
 
+TEST("an alias carrying a lone 8-bit C1 control is refused") {
+  // 0x9B on its own is CSI to a terminal not decoding UTF-8; the alias is
+  // printed on its own line, so it is refused like ESC is.
+  CHECK(has_raw_c1_controls(std::string("bob\x9b" "2J")));
+  CHECK(contact_alias_problem(std::string("bob\x9b" "2J")) ==
+        kContactAliasControlCharsError.data());
+  CHECK(contact_alias_problem(std::string("\x85")) ==
+        kContactAliasControlCharsError.data());
+  // The same byte values inside valid UTF-8 are ordinary text.
+  CHECK(!has_raw_c1_controls("però 世界"));
+  CHECK(contact_alias_problem("però") == nullptr);
+  // A malformed byte outside the C1 range is not a control.
+  CHECK(!has_raw_c1_controls(std::string("caf\xe9")));
+}
+
 TEST("pre-v2 signed prekey age stays unknown after migration") {
   // Vaults written before rotation tracking have no recorded age. The loader
   // must preserve that uncertainty as zero across saves and reloads: a
