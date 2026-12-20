@@ -70,6 +70,12 @@ inline int run_all(const std::string& filter = {}, bool list_only = false) {
       std::cout << test.name << "\n";
       continue;
     }
+    // Flush before every test, not only at exit: some tests fork, and a child
+    // that writes to std::cerr -- tied to std::cout, as the passphrase prompts
+    // do -- first flushes its inherited copy of whatever the runner still had
+    // buffered. With stdout a file or a pipe (ctest, CI logs) the report then
+    // repeated earlier lines once per such child.
+    std::cout.flush();
     try {
       test.body();
       std::cout << "  ok   " << test.name << "\n";

@@ -73,7 +73,7 @@ TEST("escape_control_chars rewrites lone 8-bit C1 controls") {
   // a valid UTF-8 sequence here, so they must be escaped -- while the same
   // values inside a real UTF-8 character are left alone.
   const std::string payload =
-      std::string("hi \x9d" "52;c;cm0gLXJmIH4K\x9c \x9b" "6n ") + "però";
+      std::string("hi \x9d" "52;c;aGk=\x9c \x9b" "6n ") + "però";
   for (const std::string& escaped :
        {terminal::escape_control_chars(payload),
         terminal::escape_line_control_chars(payload)}) {

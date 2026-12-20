@@ -769,7 +769,7 @@ import pathlib, struct, sys
 pending = pathlib.Path(sys.argv[1]).read_bytes()
 header, length = pending[:29], pending[29:33]
 fmt = ">I" if struct.unpack(">I", length)[0] == len(pending) - 33 else "<I"
-body = (b"-----BEGIN RATCHET GROUP-----\n\x1b]52;c;cm0gLXJmIH4K\x07\n"
+body = (b"-----BEGIN RATCHET GROUP-----\n\x1b]52;c;aGk=\x07\n"
         b"-----END RATCHET GROUP-----\n")
 out = pathlib.Path(sys.argv[2])
 out.unlink()
