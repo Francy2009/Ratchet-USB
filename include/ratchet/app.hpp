@@ -132,9 +132,11 @@ struct MaintenanceReport {
 //
 // The X25519 and ML-KEM signed prekeys age independently: a stale X25519 one
 // rotates both (they are published together, so they move together), while an
-// ML-KEM one that is stale on its own -- every vault written before it rotated
-// at all -- is rotated by itself, so catching it up does not cut short the
-// X25519 prekey's retention window.
+// ML-KEM one that is stale on its own -- as in any vault older than
+// kSpkMaxAgeDays from before the ML-KEM prekey rotated at all -- is rotated by
+// itself, so catching it up does not cut short the X25519 prekey's retention
+// window. A missing ML-KEM signed prekey is not created here; the first card
+// printed creates it (replenish_pq_prekeys).
 MaintenanceReport maintain_prekeys(store::VaultStore& store,
                                    const IdentitySigningPublicKey& identity_pk,
                                    const IdentitySigningSecretKey& identity_sk);
@@ -161,7 +163,9 @@ void rotate_signed_prekey(store::VaultStore& store,
 // -- for as long as that seed exists. While it was never rotated, whoever
 // later obtained the vault (the drive and its passphrase) could decapsulate
 // every recorded opening that ever used it. Rotating on the same schedule as
-// the X25519 prekey bounds that to the openings of the last two periods.
+// the X25519 prekey bounds that to the openings of the last two periods
+// (rotation runs when the vault is unlocked, so a period can be longer than
+// kSpkMaxAgeDays for a vault that is rarely opened).
 //
 // The id comes from next_pq_prekey_id, the counter the one-time ML-KEM
 // prekeys also draw from, so a signed and a one-time id never collide and an

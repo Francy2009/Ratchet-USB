@@ -586,6 +586,26 @@ TEST("maintenance rotates a stale ML-KEM signed prekey on its own") {
   CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
 }
 
+TEST("maintenance leaves a missing ML-KEM signed prekey to the next card") {
+  // A store from before version 7 has no ML-KEM prekeys until a card is
+  // printed. Maintenance has nothing old to rotate there, so it must neither
+  // invent a key nor report one as rotated; printing a card creates it.
+  Party bob = make_party(app::kReplenishThreshold);
+  bob.vault.pq_signed_prekeys.clear();
+  bob.vault.pq_one_time_prekeys.clear();
+
+  const app::MaintenanceReport report =
+      app::maintain_prekeys(bob.vault, bob.pk, bob.sk);
+  CHECK(!report.pq_spk_rotated);
+  CHECK(!report.spk_rotated);
+  CHECK(!report.changed());
+  CHECK(bob.vault.pq_signed_prekeys.empty());
+
+  app::replenish_pq_prekeys(bob.vault, 1);
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{1});
+  CHECK(bob.vault.pq_signed_prekeys.back().created_at != 0);
+}
+
 TEST("an opening against a retired ML-KEM signed prekey is refused") {
   // No one-time prekeys of either kind: the opening encapsulates to the
   // ML-KEM signed prekey alone, the case rotation exists for.
