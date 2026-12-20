@@ -10,11 +10,16 @@
    prekey: rotation retired and erased it before the compromise
    (app::rotate_pq_signed_prekey keeps only the newest two).
 
-   Expected result: attacker(secretMsg) is false. The classical half gives
-   nothing here; the opening secret rests on the ML-KEM shared secret, and
-   the key that could decapsulate it no longer exists. *)
+   Expected results:
+     * attacker(secretMsg) is false. The classical half gives nothing here;
+       the opening secret rests on the ML-KEM shared secret, and the key that
+       could decapsulate it no longer exists.
+     * the reachability witness event(Accepted(...)) is false, i.e. ProVerif
+       exhibits the honest trace, so the secrecy result is not true merely
+       because no opening is ever accepted. *)
 
 query attacker(secretMsg).
+query a: G, b: G, e: G, n: bitstring; event(Accepted(a, b, e, n)).
 
 process
   Protocol

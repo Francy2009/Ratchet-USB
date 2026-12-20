@@ -102,6 +102,9 @@ deliberate act: add the input that found a bug, not the fuzzer's scratch.
 - Differential PQ tests against a second ML-KEM/ML-DSA implementation, and
   OSS-Fuzz.
 - The GUI's visual/interaction layer (the host-environment helper is tested).
+- The ProVerif models in `model/` are run by hand, not by CI; the commands
+  and the expected results, including the expected attacks, are in
+  `model/README.md`.
 
 Manual checks are for platform-specific behaviour that CI cannot reproduce
 (for example, a real Fedora file manager) or when production code changes.

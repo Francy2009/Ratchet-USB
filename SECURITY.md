@@ -36,13 +36,14 @@ What the design does aim at:
 - Ratchet forward secrecy limits what a newly compromised session state can
   reveal about past messages. Copies of older vault files can retain older
   keys, especially on flash storage.
-- Both signed prekeys, X25519 and ML-KEM-768, rotate every 30 days (on
-  `unlock`, or on demand with `card --rotate-spk`), and only the newest two of
-  each are kept. An opening made when no one-time prekey was left rests its
-  post-quantum secret on the ML-KEM signed prekey alone, so a vault obtained
-  later can recover such openings only for the last two rotation periods.
-  Rotation needs the vault to be unlocked: a vault left unopened keeps its
-  prekeys until then.
+- Both signed prekeys, X25519 and ML-KEM-768, are rotated once they are older
+  than 30 days (checked on `unlock`, in the CLI, the terminal interface and the
+  GUI), or on demand with `card --rotate-spk`; only the newest two of each are
+  kept. An opening made when no one-time prekey was left rests its
+  post-quantum secret on the ML-KEM signed prekey alone, so someone who
+  obtains the vault later can recover such openings only from the last two
+  rotation periods. Rotation needs the vault to be unlocked: a vault left
+  unopened keeps its prekeys until then.
 - Message length fingerprinting protection: Plaintext payloads are padded
   according to ISO/IEC 7816-4 into discrete buckets (128, 256, 512, 1024, 2048
   bytes, and 1024-byte increments beyond) before AEAD encryption. This hides
@@ -146,10 +147,10 @@ limitation of this build.
   left in the scrollback when it exits.
 
 And one thing it does not change: everything a contact sends is still treated
-as hostile text. An alias or a message body is escaped before it is drawn --
+as hostile text. An alias or a message body is escaped before it is drawn —
 including a lone 8-bit C1 byte (0x9B is CSI, 0x9D is OSC), which a terminal
 that is not decoding UTF-8 would obey even though it is not part of any UTF-8
-character -- and lines are truncated rather than wrapped, so neither an escape
+character — and lines are truncated rather than wrapped, so neither an escape
 sequence nor a five-thousand-character alias can repaint the screen or push a
 "not verified" warning out of sight. Colour did not weaken that: the style of a
 run is chosen by the interface and never comes from the text, so a message
