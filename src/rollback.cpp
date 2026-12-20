@@ -59,10 +59,15 @@ bool magic_is(const std::array<uint8_t, kMacMagic.size()>& magic,
 }
 
 #if defined(RATCHET_HAVE_LIBSECRET)
+// The reserved members are spelled out: leaving them to aggregate zeroing is
+// the same value, but -Wextra's -Wmissing-field-initializers flags it, and with
+// -Werror that stopped a build with libsecret present from compiling at all.
+// (CI builds without libsecret, so it never saw this file's anchor path.)
 const SecretSchema kSchema = {
     "org.ratchet_usb.RollbackAnchor", SECRET_SCHEMA_NONE,
     {{"vault-id", SECRET_SCHEMA_ATTRIBUTE_STRING},
-     {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING}}};
+     {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING}},
+    0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 #endif
 
 }  // namespace

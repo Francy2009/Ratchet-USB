@@ -1,0 +1,20 @@
+(* Suite-4 opening against "record now, decrypt later", WITHOUT rotation.
+   Run: proverif -lib model/opening model/opening-hndl-no-rotation.pv
+
+   Same as opening-hndl.pv, except that the ML-KEM signed prekey the
+   openings used is still in B's vault at the time of the compromise. This
+   is what every vault looked like before the ML-KEM signed prekey rotated:
+   it lived as long as the vault (audit finding R1, docs/AUDIT-2026-12.md).
+
+   Expected result: attacker(secretMsg) is TRUE -- ProVerif finds the
+   attack: decapsulate the recorded ML-KEM ciphertext with the stolen key,
+   recompute DH1..DH3 from the stolen exponents, derive the key, decrypt.
+   This file exists to show that the rotation is what makes the property in
+   opening-hndl.pv hold, and that a vault opened rarely enough to keep an
+   old prekey around loses it for the openings made under that prekey. *)
+
+query attacker(secretMsg).
+
+process
+  Protocol
+  | (phase 1; out(net, (ikA, ikB, spkB, dskA, dskB, kskB)))

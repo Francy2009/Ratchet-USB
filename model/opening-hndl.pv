@@ -1,0 +1,26 @@
+(* Suite-4 opening against "record now, decrypt later", with rotation.
+   Run: proverif -lib model/opening model/opening-hndl.pv
+
+   Phase 0 is the protocol under an active classical attacker. In phase 1
+   the attacker gains a quantum computer and obtains both vaults: it learns
+   every Diffie-Hellman secret (both identity exponents and B's X25519
+   signed prekey -- with those, DH1, DH2 and DH3 of every recorded opening
+   follow from public values, so this is the same as solving every discrete
+   log) and the ML-DSA identity keys. It does *not* learn the ML-KEM signed
+   prekey: rotation retired and erased it before the compromise
+   (app::rotate_pq_signed_prekey keeps only the newest two).
+
+   Expected results:
+     * attacker(secretMsg) is false. The classical half gives nothing here;
+       the opening secret rests on the ML-KEM shared secret, and the key that
+       could decapsulate it no longer exists.
+     * the reachability witness event(Accepted(...)) is false, i.e. ProVerif
+       exhibits the honest trace, so the secrecy result is not true merely
+       because no opening is ever accepted. *)
+
+query attacker(secretMsg).
+query a: G, b: G, e: G, n: bitstring; event(Accepted(a, b, e, n)).
+
+process
+  Protocol
+  | (phase 1; out(net, (ikA, ikB, spkB, dskA, dskB)))

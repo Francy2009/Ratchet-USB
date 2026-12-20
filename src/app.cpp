@@ -291,6 +291,23 @@ void replenish_pq_prekeys(store::VaultStore& store, std::size_t one_time_count) 
   }
 }
 
+void rotate_pq_signed_prekey(store::VaultStore& store) {
+  store::PqPrekey p;
+  p.id = store.next_pq_prekey_id++;
+  p.key = pq::generate_ml_kem_768();
+  p.created_at = static_cast<uint64_t>(std::time(nullptr));
+  store.pq_signed_prekeys.push_back(std::move(p));
+  // Same retention as the X25519 prekey, for the same reason. erase() moves
+  // the newer keys down over the retired one and destroys the slot left at
+  // the end. The private seed is a SecureBytes, whose move overwrites its
+  // destination and wipes its source and whose destructor wipes, so no copy
+  // of the retired seed is left in memory; it is gone from the vault at the
+  // next save.
+  while (store.pq_signed_prekeys.size() > 2) {
+    store.pq_signed_prekeys.erase(store.pq_signed_prekeys.begin());
+  }
+}
+
 void rotate_signed_prekey(store::VaultStore& store,
                           const IdentitySigningSecretKey& identity_sk) {
   store.signed_prekeys.push_back(
@@ -301,6 +318,7 @@ void rotate_signed_prekey(store::VaultStore& store,
   while (store.signed_prekeys.size() > 2) {
     store.signed_prekeys.erase(store.signed_prekeys.begin());
   }
+  rotate_pq_signed_prekey(store);
 }
 
 MaintenanceReport maintain_prekeys(store::VaultStore& store,
@@ -316,6 +334,28 @@ MaintenanceReport maintain_prekeys(store::VaultStore& store,
   if (spk_stale) {
     rotate_signed_prekey(store, identity_sk);
     report.spk_rotated = true;
+  } else {
+    // Checked separately because the two can disagree: a vault from before
+    // the ML-KEM prekey rotated at all has a fresh X25519 prekey next to an
+    // ML-KEM one as old as the vault. created_at was always written for
+    // ML-KEM prekeys, so the age here is real. A stamp in the future (a
+    // clock that was wrong when the key was made) saturates to age zero in
+    // age_seconds and postpones rotation until the clock passes it -- the
+    // same treatment the X25519 prekey gets.
+    //
+    // A vault with no ML-KEM signed prekey at all (a store from before
+    // version 7 that has not printed a card since) is left alone, as it was
+    // before this check existed: nothing is old, so there is nothing to
+    // report as rotated, and replenish_pq_prekeys creates the key the first
+    // time a card is printed.
+    const bool pq_spk_stale =
+        !store.pq_signed_prekeys.empty() &&
+        age_seconds(now, store.pq_signed_prekeys.back().created_at) >
+            kSpkMaxAgeSeconds;
+    if (pq_spk_stale) {
+      rotate_pq_signed_prekey(store);
+      report.pq_spk_rotated = true;
+    }
   }
 
   if (store.one_time_prekeys.size() < kReplenishThreshold) {

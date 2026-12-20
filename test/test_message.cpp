@@ -169,3 +169,15 @@ TEST("wire reports a block whose dashes an editor has changed") {
   }
   CHECK(specific);
 }
+
+TEST("an armoured block with nothing between its markers is refused") {
+  // Found by fuzz_parsers under UBSan: an empty payload used to reach
+  // sodium_base642bin with a null output pointer. It is refused up front now,
+  // for every label, with whitespace-only padding counted as empty.
+  CHECK_THROWS(wire::decode_block(
+      "MESSAGE", "-----BEGIN RATCHET MESSAGE-----\n-----END RATCHET MESSAGE-----\n"));
+  CHECK_THROWS(wire::decode_block(
+      "CARD", "-----BEGIN RATCHET CARD-----\n \n\t\n-----END RATCHET CARD-----"));
+  CHECK_THROWS(message::decode(
+      "-----BEGIN RATCHET MESSAGE----------END RATCHET MESSAGE-----"));
+}

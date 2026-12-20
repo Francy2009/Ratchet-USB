@@ -238,6 +238,24 @@ TEST("a frame escapes a right-to-left override in an alias") {
   CHECK(frame.render().find("\u202E") == std::string::npos);
 }
 
+TEST("a frame escapes 8-bit C1 controls that are not part of UTF-8") {
+  // A terminal that is not decoding UTF-8 reads a lone 0x9D as OSC and 0x9C
+  // as ST, so this row would write the system clipboard (OSC 52) without a
+  // single ESC or BEL in it; 0x9B is CSI. Valid UTF-8 around them is kept.
+  screen::Frame frame(80, 3);
+  frame.line(std::string("caf\xc3\xa9 \x9d" "52;c;aGk=\x9c \x9b" "6n"));
+  const std::string rendered = frame.render();
+  for (const char ch : rendered) {
+    const auto byte = static_cast<unsigned char>(ch);
+    // The only bytes in 0x80..0x9F that may remain are continuation bytes of
+    // the "\xc3\xa9" kept intact (0xA9 is outside the range anyway).
+    CHECK(!(byte >= 0x80 && byte <= 0x9F));
+  }
+  CHECK(rendered.find("\\x9d") != std::string::npos);
+  CHECK(rendered.find("\\x9b") != std::string::npos);
+  CHECK(rendered.find("caf\xc3\xa9") != std::string::npos);
+}
+
 // --- colour ------------------------------------------------------------------
 
 TEST("a frame emits no colour unless it was asked for") {

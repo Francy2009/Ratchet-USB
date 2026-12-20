@@ -760,6 +760,32 @@ for binding in committed stale; do
   fi
 done
 cp "$WORK/committed-vault.bin" "$ALICE/vault.bin"
+# The vault id and generation in the outbox header are not secret: anyone who
+# saw an earlier outbox on the drive can write a matching one. Its body goes to
+# stdout, so it must be refused unless it is a real armoured block -- here, a
+# planted terminal sequence (OSC 52 clipboard write) behind a genuine header.
+python3 - "$WORK/pending-outbox.bin" "$ALICE/vault.bin.outbox" <<'PYFORGE'
+import pathlib, struct, sys
+pending = pathlib.Path(sys.argv[1]).read_bytes()
+header, length = pending[:29], pending[29:33]
+fmt = ">I" if struct.unpack(">I", length)[0] == len(pending) - 33 else "<I"
+body = (b"-----BEGIN RATCHET GROUP-----\n\x1b]52;c;aGk=\x07\n"
+        b"-----END RATCHET GROUP-----\n")
+out = pathlib.Path(sys.argv[2])
+out.unlink()
+out.write_bytes(header + struct.pack(fmt, len(body)) + body)
+out.chmod(0o600)
+PYFORGE
+if printf '%s\n' "$NEW_PASS" |
+   "$BIN" outbox --usb-path "$ALICE" >"$WORK/forged-out.txt" 2>"$WORK/forged.err"; then
+  fail "outbox printed a forged pending block"
+fi
+[ ! -s "$WORK/forged-out.txt" ] || fail "a forged pending block reached stdout"
+grep -q "does not hold a message block" "$WORK/forged.err" ||
+  fail "wrong forged-outbox error: $(cat "$WORK/forged.err")"
+rm -f "$ALICE/vault.bin.outbox"
+cp "$WORK/pending-outbox.bin" "$ALICE/vault.bin.outbox"
+chmod 600 "$ALICE/vault.bin.outbox"
 printf '%s\n' "$NEW_PASS" |
   "$BIN" outbox --usb-path "$ALICE" >"$WORK/outbox-block.txt" 2>/dev/null ||
   fail "outbox could not re-export the pending block"

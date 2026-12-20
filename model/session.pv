@@ -5,7 +5,8 @@
    post-quantum key, then bound to the ordered identity encodings.
 
    The honest sender is a triple session. "xwing" here is only another
-   suite name. It is not a model of the suite-4 handshake. The responder
+   suite name. It is not a model of the suite-4 handshake (that is
+   model/opening.pvl and the opening-*.pv scenarios). The responder
    accepts it when the contact minimum allows it and the ciphertext
    decrypts under the bound key, which is the same rule as the C++ code.
    The attacker does not have that key, so the xwing queries are true.

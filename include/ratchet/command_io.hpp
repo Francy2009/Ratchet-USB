@@ -71,17 +71,18 @@ std::string read_text_arg_or_stdin(const std::optional<std::string>& arg,
 
 std::string read_file_text(const std::string& path, std::size_t max_bytes);
 
-// Runs the automatic maintenance and prints what it did, in the wording
-// `unlock` has always used. The decisions themselves live in app.cpp, so the
-// terminal interface applies exactly the same rules.
-bool maintain_prekeys(store::VaultStore& store,
-                      const IdentitySigningPublicKey& identity_pk,
-                      const IdentitySigningSecretKey& identity_sk);
-
-// Throws away skipped message keys nobody claimed in time and reports how many
-// were dropped. Returns whether anything was dropped (and so whether the store
-// needs saving).
-bool expire_skipped_keys(store::VaultStore& store);
+// Prints what the automatic maintenance did, in the wording `unlock` has
+// always used: the prekeys rotated or replenished by app::maintain_prekeys and
+// the skipped message keys app::expire_skipped_keys dropped. The decisions
+// themselves live in app.cpp and session.cpp, so the terminal interface
+// applies exactly the same rules.
+//
+// Call it only once the vault holding those changes is saved. The save can
+// still be refused or fail -- a block pending in the outbox, a lost lock, a
+// full drive -- and a line such as "rotated it automatically" must not
+// describe a change that never reached the drive.
+void print_maintenance(const app::MaintenanceReport& report,
+                       std::size_t skipped_keys_dropped);
 
 }  // namespace ratchet::commands
 

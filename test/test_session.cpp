@@ -514,3 +514,133 @@ TEST("a forged opening message consumes no one-time prekey") {
   // The real opening still establishes the session afterwards.
   CHECK_EQ(session::receive(bob.vault, bob.sk, bob.pk, opening).plaintext, "hello");
 }
+
+// The ML-KEM signed prekey rotates with the X25519 one and is kept for the
+// same two periods. Until it did, an opening that found no ML-KEM one-time
+// prekey left rested its whole post-quantum secret on one seed that lived as
+// long as the vault, so a later compromise of the vault exposed every such
+// recorded opening.
+TEST("rotating the signed prekeys retires the ML-KEM one after two rotations") {
+  Party bob = make_party(3);
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{1});
+  const uint32_t original = bob.vault.pq_signed_prekeys.back().id;
+  const pq::MlKemPublicKey original_pub =
+      bob.vault.pq_signed_prekeys.back().key.public_key;
+
+  app::rotate_signed_prekey(bob.vault, bob.sk);
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
+  CHECK_EQ(bob.vault.pq_signed_prekeys.front().id, original);
+  CHECK(bob.vault.pq_signed_prekeys.back().id != original);
+  CHECK(bob.vault.pq_signed_prekeys.back().key.public_key != original_pub);
+  CHECK(bob.vault.pq_signed_prekeys.back().created_at != 0);
+  // Signed and one-time ML-KEM prekeys share one id counter, so a rotated
+  // signed prekey can never take an id a one-time prekey already holds.
+  for (const store::PqPrekey& otpk : bob.vault.pq_one_time_prekeys) {
+    CHECK(otpk.id != bob.vault.pq_signed_prekeys.back().id);
+  }
+
+  app::rotate_signed_prekey(bob.vault, bob.sk);
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
+  for (const store::PqPrekey& spk : bob.vault.pq_signed_prekeys) {
+    CHECK(spk.id != original);
+  }
+  CHECK_EQ(bob.vault.signed_prekeys.size(), std::size_t{2});
+
+  // The retired key is gone from what is saved, not merely hidden.
+  const SecureBuffer bytes = store::serialize(bob.vault);
+  const store::VaultStore reloaded = store::parse(bytes.data(), bytes.size());
+  CHECK_EQ(reloaded.pq_signed_prekeys.size(), std::size_t{2});
+  for (const store::PqPrekey& spk : reloaded.pq_signed_prekeys) {
+    CHECK(spk.id != original);
+  }
+}
+
+TEST("maintenance rotates a stale ML-KEM signed prekey on its own") {
+  // Enough one-time prekeys that maintenance has nothing else to do.
+  Party bob = make_party(app::kReplenishThreshold);
+  // A vault from before the ML-KEM prekey rotated: a fresh X25519 prekey next
+  // to an ML-KEM one as old as the vault.
+  bob.vault.pq_signed_prekeys.back().created_at = 1;
+
+  const app::MaintenanceReport first =
+      app::maintain_prekeys(bob.vault, bob.pk, bob.sk);
+  CHECK(first.pq_spk_rotated);
+  CHECK(!first.spk_rotated);
+  CHECK(first.changed());
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
+  // Catching the ML-KEM prekey up leaves the X25519 retention window alone.
+  CHECK_EQ(bob.vault.signed_prekeys.size(), std::size_t{1});
+
+  const app::MaintenanceReport second =
+      app::maintain_prekeys(bob.vault, bob.pk, bob.sk);
+  CHECK(!second.changed());
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
+
+  // A stale X25519 prekey rotates both, reported once.
+  bob.vault.signed_prekeys.back().created_at = 1;
+  const app::MaintenanceReport third =
+      app::maintain_prekeys(bob.vault, bob.pk, bob.sk);
+  CHECK(third.spk_rotated);
+  CHECK(!third.pq_spk_rotated);
+  CHECK_EQ(bob.vault.signed_prekeys.size(), std::size_t{2});
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{2});
+}
+
+TEST("maintenance leaves a missing ML-KEM signed prekey to the next card") {
+  // A store from before version 7 has no ML-KEM prekeys until a card is
+  // printed. Maintenance has nothing old to rotate there, so it must neither
+  // invent a key nor report one as rotated; printing a card creates it.
+  Party bob = make_party(app::kReplenishThreshold);
+  bob.vault.pq_signed_prekeys.clear();
+  bob.vault.pq_one_time_prekeys.clear();
+
+  const app::MaintenanceReport report =
+      app::maintain_prekeys(bob.vault, bob.pk, bob.sk);
+  CHECK(!report.pq_spk_rotated);
+  CHECK(!report.spk_rotated);
+  CHECK(!report.changed());
+  CHECK(bob.vault.pq_signed_prekeys.empty());
+
+  app::replenish_pq_prekeys(bob.vault, 1);
+  CHECK_EQ(bob.vault.pq_signed_prekeys.size(), std::size_t{1});
+  CHECK(bob.vault.pq_signed_prekeys.back().created_at != 0);
+}
+
+TEST("an opening against a retired ML-KEM signed prekey is refused") {
+  // No one-time prekeys of either kind: the opening encapsulates to the
+  // ML-KEM signed prekey alone, the case rotation exists for.
+  Party alice = make_party(0);
+  Party bob = make_party(0);
+  introduce(alice, bob, "alice");
+
+  // A card handed out just before one rotation keeps working.
+  {
+    Party carol = make_party(0);
+    introduce(bob, carol, "bob");
+    introduce(carol, bob, "carol");
+    app::rotate_signed_prekey(bob.vault, bob.sk);
+    const std::string opening =
+        session::send(carol.vault, carol.sk, carol.pk, 0, "still fine");
+    CHECK_EQ(session::receive(bob.vault, bob.sk, bob.pk, opening).plaintext,
+             std::string("still fine"));
+  }
+
+  // Two ML-KEM rotations later the key the card names is gone, so the
+  // opening fails the lookup before anything is decapsulated. The X25519
+  // prekey is left in place to show the refusal comes from the ML-KEM side.
+  introduce(bob, alice, "bob");
+  app::rotate_pq_signed_prekey(bob.vault);
+  app::rotate_pq_signed_prekey(bob.vault);
+  const std::string stale =
+      session::send(alice.vault, alice.sk, alice.pk, 0, "too late");
+  bool refused = false;
+  try {
+    session::receive(bob.vault, bob.sk, bob.pk, stale);
+  } catch (const Error& e) {
+    refused = std::string(e.what()).find("ML-KEM signed prekey") !=
+              std::string::npos;
+  }
+  CHECK(refused);
+  // Only carol's genuine opening is on record; the refused one left none.
+  CHECK_EQ(bob.vault.accepted_handshakes.size(), std::size_t{1});
+}

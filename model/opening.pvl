@@ -1,0 +1,166 @@
+(* Shared declarations for the suite-4 opening models (model/opening-*.pv).
+
+   This is a symbolic model of the hybrid opening in src/x3dh.cpp
+   (x3dh::initiate / x3dh::respond_hybrid with use_xwing = true) and of the
+   checks session::receive runs around it. It models the worst case for
+   post-quantum secrecy: neither one-time prekey is left, so the opening
+   uses the X25519 signed prekey and the ML-KEM-768 signed prekey alone.
+   A one-time prekey only adds secrets to the key derivation, so every
+   secrecy result here also holds with one.
+
+   What is modelled, and how it maps onto the code
+   -----------------------------------------------
+     * Identity: one exponent per party. The code signs with Ed25519 and
+       converts the same key to X25519 for DH1/DH2, so the model uses one
+       exponent for both, which is also what makes a discrete log of the
+       identity key enough to forge its signatures.
+     * Card: the X25519 signed prekey signed by the identity (Ed25519), and
+       the ML-KEM signed prekey signed by the identity *and* by the ML-DSA-65
+       identity. The initiator requires all three to verify (import_card and
+       initiate refuse the card otherwise), against identity keys it already
+       holds: the contact was verified by fingerprint.
+     * Key schedule: DH1 = DH(IK_A, SPK_B), DH2 = DH(EK_A, IK_B),
+       DH3 = DH(EK_A, SPK_B), reduced with both identities into `classical`
+       (derive_shared_secret); the ML-KEM shared secret is reduced with DH3,
+       EK_A and SPK_B by the X-Wing combiner (xwing_combine); the two are
+       bound to both identities again (combine_xwing).
+     * First message: AEAD under the derived key, with the cleartext header
+       (identities, ephemeral, ML-KEM ciphertext) as associated data.
+     * Replay: the responder refuses an ephemeral it has already accepted,
+       and records it only after the message decrypted
+       (handshake_already_accepted / remember_handshake).
+
+   What is not modelled
+   --------------------
+     the Double Ratchet and SPQR after the opening (model/session.pv covers
+     those abstractly), key ids, suite negotiation, padding, the ratchet key
+     derivation from the opening secret, and the bit-level encodings. A
+     symbolic model treats every primitive as perfect; it says nothing
+     about the C++ or Rust code being a correct implementation of it.
+
+   Run each scenario with this file as a library, from the repository root:
+
+       proverif -lib model/opening model/opening-classical.pv
+*)
+
+free net: channel.
+
+(* ---- Diffie-Hellman ---------------------------------------------------- *)
+type exponent.
+type G.
+const g: G [data].
+fun exp(G, exponent): G.
+equation forall x: exponent, y: exponent;
+  exp(exp(g, x), y) = exp(exp(g, y), x).
+
+(* ---- Ed25519 (same exponent as the identity's X25519 key) -------------- *)
+fun edsign(bitstring, exponent): bitstring.
+reduc forall m: bitstring, k: exponent;
+  edcheck(edsign(m, k), exp(g, k)) = m.
+
+(* ---- ML-DSA-65 --------------------------------------------------------- *)
+type dsk.
+fun dpk(dsk): bitstring.
+fun dsign(bitstring, dsk): bitstring.
+reduc forall m: bitstring, k: dsk;
+  dcheck(dsign(m, k), dpk(k)) = m.
+
+(* ---- ML-KEM-768 -------------------------------------------------------- *)
+type ksk.
+fun kpk(ksk): bitstring.
+fun kenc(bitstring, bitstring): bitstring.
+reduc forall s: bitstring, k: ksk;
+  kdec(kenc(s, kpk(k)), k) = s.
+
+(* ---- Key schedule (one-way) -------------------------------------------- *)
+fun g2b(G): bitstring [data].
+(* derive_shared_secret(IK_A, IK_B, [DH1, DH2, DH3]) *)
+fun classical(G, G, G, G, G): bitstring.
+(* xwing_combine(ss_M, ss_X = DH3, ct_X = EK_A, pk_X = SPK_B) *)
+fun xwing(bitstring, G, G, G): bitstring.
+(* combine_xwing(IK_A, IK_B, classical, xwing_static) *)
+fun combine(bitstring, bitstring, G, G): bitstring.
+
+(* ---- AEAD -------------------------------------------------------------- *)
+fun aenc(bitstring, bitstring, bitstring): bitstring.
+reduc forall m: bitstring, k: bitstring, ad: bitstring;
+  adec(aenc(m, k, ad), k, ad) = m.
+
+(* ---- Long-term secrets ------------------------------------------------- *)
+(* A is the initiator, B the responder. B's prekeys are those of one
+   rotation period; a scenario that compromises B's vault later reveals the
+   ones still stored at that point. *)
+free ikA: exponent [private].
+free ikB: exponent [private].
+free dskA: dsk [private].
+free dskB: dsk [private].
+free spkB: exponent [private].
+free kskB: ksk [private].
+
+(* The content of every opening A sends. Its secrecy is the main query. *)
+free secretMsg: bitstring [private].
+
+(* Replay record of the responder (accepted ephemerals). *)
+table accepted(G).
+
+(* A sent an opening carrying session nonce n with ephemeral epk. *)
+event Sent(G, G, G, bitstring).
+(* B accepted an opening from a with ephemeral epk and session nonce n. *)
+event Accepted(G, G, G, bitstring).
+
+(* B publishes its card on the untrusted channel. *)
+let PublishCard =
+  let pubB = exp(g, ikB) in
+  let spkPub = exp(g, spkB) in
+  let pqPub = kpk(kskB) in
+  out(net, (pubB, dpk(dskB),
+            spkPub, edsign(g2b(spkPub), ikB),
+            pqPub, edsign(pqPub, ikB), dsign(pqPub, dskB))).
+
+(* A opens a session to B from whatever card arrives, checking it against
+   B's identity keys that A already holds. *)
+let Initiator =
+  let pubA = exp(g, ikA) in
+  let pubB = exp(g, ikB) in
+  let dpkB = dpk(dskB) in
+  in(net, (=pubB, =dpkB, spkPub: G, spkSig: bitstring,
+           pqPub: bitstring, pqEdSig: bitstring, pqDsaSig: bitstring));
+  if edcheck(spkSig, pubB) = g2b(spkPub) then
+  if edcheck(pqEdSig, pubB) = pqPub then
+  if dcheck(pqDsaSig, dpkB) = pqPub then
+  new ek: exponent;
+  new ssM: bitstring;
+  new n: bitstring;
+  let epk = exp(g, ek) in
+  let dh1 = exp(spkPub, ikA) in
+  let dh2 = exp(pubB, ek) in
+  let dh3 = exp(spkPub, ek) in
+  let ct = kenc(ssM, pqPub) in
+  let k = combine(classical(dh1, dh2, dh3, pubA, pubB),
+                  xwing(ssM, dh3, epk, spkPub), pubA, pubB) in
+  event Sent(pubA, pubB, epk, n);
+  out(net, (pubA, epk, ct, aenc((secretMsg, n), k, (pubA, pubB, epk, ct)))).
+
+(* B receives openings claiming to come from its verified contact A. *)
+let Responder =
+  let pubA = exp(g, ikA) in
+  let pubB = exp(g, ikB) in
+  let spkPub = exp(g, spkB) in
+  in(net, (=pubA, epk: G, ct: bitstring, c: bitstring));
+  get accepted(=epk) in 0 else
+  let dh1 = exp(pubA, spkB) in
+  let dh2 = exp(epk, ikB) in
+  let dh3 = exp(epk, spkB) in
+  let ssM = kdec(ct, kskB) in
+  let k = combine(classical(dh1, dh2, dh3, pubA, pubB),
+                  xwing(ssM, dh3, epk, spkPub), pubA, pubB) in
+  let (m: bitstring, n: bitstring) = adec(c, k, (pubA, pubB, epk, ct)) in
+  insert accepted(epk);
+  event Accepted(pubA, pubB, epk, n).
+
+(* The public identity keys are public. *)
+let PublishIdentities =
+  out(net, exp(g, ikA)); out(net, dpk(dskA)).
+
+let Protocol =
+  PublishCard | PublishIdentities | (!Initiator) | (!Responder).

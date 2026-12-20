@@ -347,9 +347,17 @@ std::size_t VaultStore::prune_old_handshakes() {
   // with an unknown id (spk_id == 0, written before the field existed) are
   // never pruned -- nothing proves their prekey is gone. Timestamps are
   // deliberately ignored here: wall clocks move backwards and old migrations
-  // synthesised dates, so no age bound can prove removal. (The ML-KEM signed
-  // prekey is not consulted: only one is ever kept and it is never rotated
-  // away, so the EC prekey is the binding constraint.)
+  // synthesised dates, so no age bound can prove removal.
+  //
+  // The ML-KEM signed prekey rotates too (app::rotate_pq_signed_prekey), and
+  // receive() looks its id up before decrypting as well, so a record whose
+  // ML-KEM prekey is gone would be just as spent. It is not consulted all
+  // the same, and nothing here depends on it: the X25519 id alone is a
+  // sufficient proof, so ignoring the second one can only keep a record
+  // longer than necessary, never drop one that still protects something.
+  // The two keys rotate on the same schedule with the same retention of
+  // two, so the extra pruning it would buy is at most one period's worth,
+  // not worth a record-format change.
   const std::size_t before = accepted_handshakes.size();
   accepted_handshakes.erase(
       std::remove_if(accepted_handshakes.begin(), accepted_handshakes.end(),
