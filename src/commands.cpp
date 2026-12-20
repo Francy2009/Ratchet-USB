@@ -427,14 +427,20 @@ int cmd_unlock(const Options& opts) {
   IdentitySigningPublicKey identity_pk;
   derive_identity(store.seed, identity_sk, identity_pk);
 
-  bool changed = maintain_prekeys(store, identity_pk, identity_sk);
+  const app::MaintenanceReport report =
+      app::maintain_prekeys(store, identity_pk, identity_sk);
   identity_sk.wipe();
-  changed = expire_skipped_keys(store) || changed;
+  const std::size_t dropped = app::expire_skipped_keys(store);
 
-  if (changed) {
+  if (report.changed() || dropped > 0) {
     ensure_no_pending_outbox(usb);
     app::save_vault(path, store, opened.params, opened.passphrase);
   }
+  // Reported only now. With a block pending in the outbox the save above is
+  // refused, so the rotation or the dropped keys it would have persisted did
+  // not happen, and printing them first would have claimed otherwise. The
+  // next unlock after the outbox is dealt with runs the same maintenance.
+  print_maintenance(report, dropped);
 
   std::cout << "Vault unlocked (" << store.contacts.size() << " contact(s), "
             << store.sessions.size() << " session(s)).\n"

@@ -244,11 +244,8 @@ std::string read_file_text(const std::string& path, std::size_t max_bytes) {
   return read_bounded(in, max_bytes, "file");
 }
 
-bool maintain_prekeys(store::VaultStore& store,
-                      const IdentitySigningPublicKey& identity_pk,
-                      const IdentitySigningSecretKey& identity_sk) {
-  const app::MaintenanceReport report =
-      app::maintain_prekeys(store, identity_pk, identity_sk);
+void print_maintenance(const app::MaintenanceReport& report,
+                       std::size_t skipped_keys_dropped) {
   if (report.spk_rotated) {
     std::cout << "Signed prekey was older than " << app::kSpkMaxAgeDays
               << " days; rotated it automatically.\n";
@@ -262,17 +259,12 @@ bool maintain_prekeys(store::VaultStore& store,
               << " one-time prekey(s) were left; replenished "
               << report.otpk_added << " automatically.\n";
   }
-  return report.changed();
-}
-
-bool expire_skipped_keys(store::VaultStore& store) {
-  const std::size_t dropped = app::expire_skipped_keys(store);
-  if (dropped > 0) {
-    std::cout << "Dropped " << dropped << " skipped message key(s) unclaimed for\n"
+  if (skipped_keys_dropped > 0) {
+    std::cout << "Dropped " << skipped_keys_dropped
+              << " skipped message key(s) unclaimed for\n"
               << "more than " << kSkippedKeyMaxAgeDays
               << " days; those messages can no longer be decrypted.\n";
   }
-  return dropped > 0;
 }
 
 }  // namespace ratchet::commands
