@@ -3,6 +3,9 @@
 Lingue: **Italiano** · [English](README.md)
 
 [![Ultima release](https://img.shields.io/github/v/tag/Francy2009/Ratchet-USB?label=versione&color=blue)](https://github.com/Francy2009/Ratchet-USB/tags)
+[![Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/Francy2009/Ratchet-USB/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/Francy2009/Ratchet-USB)
+<!-- swh-badge:start -->
+<!-- swh-badge:end -->
 
 Ratchet-USB permette a due persone di scambiarsi messaggi cifrati senza un
 server dedicato. Scrivi un messaggio, copi il blocco cifrato che il programma

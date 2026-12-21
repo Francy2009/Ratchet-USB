@@ -3,6 +3,9 @@
 Languages: [Italiano](README.it.md) · **English**
 
 [![Latest release](https://img.shields.io/github/v/tag/Francy2009/Ratchet-USB?label=version&color=blue)](https://github.com/Francy2009/Ratchet-USB/tags)
+[![Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/Francy2009/Ratchet-USB/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/Francy2009/Ratchet-USB)
+<!-- swh-badge:start -->
+<!-- swh-badge:end -->
 
 Ratchet-USB lets two people exchange encrypted messages without a dedicated
 server. You write a message, copy the encrypted block the program prints, and
