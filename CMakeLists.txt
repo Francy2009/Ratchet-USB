@@ -232,4 +232,15 @@ if(RATCHET_BUILD_FUZZERS)
   add_subdirectory(test/fuzz)
 endif()
 
+# Measurement harnesses, off by default: they are not tests and nothing in CI
+# depends on their output. bench/spqr_heal.cpp measures how many messages a
+# conversation needs before SPQR and the classical ratchet recover from a
+# state compromise.
+option(RATCHET_BUILD_BENCH "Build the measurement harnesses in bench/" OFF)
+if(RATCHET_BUILD_BENCH)
+  add_executable(spqr_heal bench/spqr_heal.cpp)
+  target_link_libraries(spqr_heal PRIVATE ratchet_core)
+  target_compile_options(spqr_heal PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 install(TARGETS ratchet-usb RUNTIME DESTINATION bin)
