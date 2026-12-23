@@ -96,6 +96,25 @@ libFuzzer writes newly discovered inputs into its first directory argument;
 point it at `.fuzz-out/`, never at the committed corpora. Growing a corpus is a
 deliberate act: add the input that found a bug, not the fuzzer's scratch.
 
+## Measurements
+
+`bench/spqr_heal.cpp` is not a test: it drives two vaults through
+`session::send`/`session::receive` on hand-delivery schedules (trips of k
+messages, losses, shuffling, one-way traffic) and reports how many messages
+pass before a full state compromise stops mattering, for SPQR and for the
+classical ratchet. It is built only on request:
+
+```sh
+cmake -S . -B build -DRATCHET_BUILD_BENCH=ON
+cmake --build build --target spqr_heal -j2
+./build/spqr_heal --runs 30 --csv latencies.csv
+./build/spqr_heal --trace "ping-pong (1:1)"   # one run, message by message
+```
+
+The schedules use a fixed seed, so the counts are reproducible; the two
+`Signal SPQR bridge` epoch tests in `test/test_spqr.cpp` pin the pace it
+depends on.
+
 ## Not automated yet
 
 - Mutation testing: Mull for C++, `cargo-mutants` for the Rust bridge.
