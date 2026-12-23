@@ -380,9 +380,6 @@ int main(int argc, char** argv) {
     csv << "scenario,run,t,pq_latency,ec_latency,pq_trips\n";
   }
 
-  std::printf("%-44s %5s | %-30s | %-30s | %8s %9s %8s\n", "scenario", "runs",
-              "PQ heal: mean/med/p90/max (cens)", "EC heal: mean/med/p90/max (cens)",
-              "msg/ep", "PQ trips", "spqr B");
   std::mt19937_64 rng(seed);
   if (!trace.empty()) {
     static const char* kTypes[] = {"none", "hdr", "ek", "ek+ct1ack", "ct1ack",
@@ -404,6 +401,9 @@ int main(int argc, char** argv) {
     std::cerr << "no scenario named '" << trace << "'\n";
     return 2;
   }
+  std::printf("%-44s %5s | %-30s | %-30s | %8s %9s %8s\n", "scenario", "runs",
+              "PQ heal: mean/med/p90/max (cens)", "EC heal: mean/med/p90/max (cens)",
+              "msg/ep", "PQ trips", "spqr B");
   for (const Scenario& sc : scenarios) {
     const bool deterministic =
         sc.name.find("lost") == std::string::npos &&
