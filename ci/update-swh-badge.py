@@ -11,6 +11,7 @@ files are left unchanged.
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -22,21 +23,37 @@ FILES = ("README.md", "README.it.md")
 BLOCK = re.compile(r"(<!-- swh-badge:start -->\n).*?(<!-- swh-badge:end -->)", re.S)
 
 
-def latest_snapshot():
+def latest_snapshot(attempts=3, delay=30):
+    """Return the newest snapshot id, or None if there is nothing to use.
+
+    Network hiccups on the Software Heritage side (timeouts, 429, 5xx) are
+    retried; if they persist, the run ends green with a warning, because
+    the badge simply stays as it is until the next scheduled run.
+    """
     url = f"{API}/origin/{ORIGIN}/visit/latest/?require_snapshot=true"
     req = urllib.request.Request(url, headers={
         "Accept": "application/json",
         "User-Agent": f"Ratchet-USB README badge updater (+{ORIGIN})",
     })
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            visit = json.load(resp)
-    except urllib.error.HTTPError as err:
-        if err.code == 404:
-            print("Not archived on Software Heritage yet; nothing to update.")
-            return None
-        raise
-    return visit.get("snapshot")
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.load(resp).get("snapshot")
+        except urllib.error.HTTPError as err:
+            if err.code == 404:
+                print("Not archived on Software Heritage yet; nothing to update.")
+                return None
+            if err.code != 429 and err.code < 500:
+                raise
+            problem = f"HTTP {err.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+            problem = str(getattr(err, "reason", err))
+        print(f"Attempt {attempt}/{attempts} failed: {problem}")
+        if attempt < attempts:
+            time.sleep(delay * attempt)
+    print(f"::warning::Software Heritage unreachable ({problem}); "
+          "badge left unchanged until the next run.")
+    return None
 
 
 def main():
