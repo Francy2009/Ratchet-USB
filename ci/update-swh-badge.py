@@ -8,6 +8,7 @@ Heritage archives a new snapshot, the next run picks it up. If the
 repository has not been archived yet, or the API cannot be reached, the
 files are left unchanged.
 """
+import http.client
 import json
 import re
 import sys
@@ -46,7 +47,8 @@ def latest_snapshot(attempts=3, delay=30):
             if err.code != 429 and err.code < 500:
                 raise
             problem = f"HTTP {err.code}"
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+        except (urllib.error.URLError, TimeoutError, ConnectionError,
+                http.client.IncompleteRead) as err:
             problem = str(getattr(err, "reason", err))
         print(f"Attempt {attempt}/{attempts} failed: {problem}")
         if attempt < attempts:
